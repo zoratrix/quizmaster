@@ -40,6 +40,11 @@ window.qm.onState(cb) / onTick(cb) / onNotice(cb) // подписки, возв�
 `round-handin` (40 с на сдачу бланков) → `round-answers` (правильные ответы по одному с таймером) →
 `round-summary` (ведущий вносит результаты) → `finished` (итоги).
 
+Таймер вопроса: когда `remainingMs` дошёл до нуля, main вызывает `next()` сам — открывается
+следующий вопрос, а после последнего начинается `round-review`. Кнопка ведущего «Следующий →»
+по-прежнему переключает раньше; пауза останавливает отсчёт. В `round-review`, `round-handin`
+и `round-answers` по таймеру тоже переключается автоматически.
+
 Текущий вопрос: `state.pack.rounds[state.roundIndex].questions[state.questionIndex]`
 (в фазе `round-intro` `questionIndex === -1`).
 
@@ -74,6 +79,12 @@ window.qm.onState(cb) / onTick(cb) / onNotice(cb) // подписки, возв�
 под шапкой (`.game-answer-single--visual`), а медиа занимает остаток экрана. Вопрос с медиа
 (`.game-screen--media`) тоже начинается под шапкой — верхний отступ не даёт тексту наложиться
 на номер вопроса, баллы и таймер.
+
+Редактор: карточка вопроса (`.question-item`) перетаскивается (`draggable`, MIME
+`application/x-quizmaster-question`). Перетаскивание внутри списка меняет порядок
+(полоска `is-drop-before` / `is-drop-after`), перетаскивание на `.round-item` переносит
+вопрос в конец другого раунда. Перенести последний вопрос из раунда нельзя — в раунде
+всегда остаётся хотя бы один вопрос. Стрелок ↑/↓ у вопросов нет.
 
 Фоновая музыка: плеер живёт в игровом окне (`game/BackgroundMusic.tsx`). Базовые фазы —
 `lobby`, `round-intro`, `round-handin`, `round-summary`, `finished` (обычная громкость).

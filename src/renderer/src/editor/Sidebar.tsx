@@ -1,7 +1,31 @@
+import { useState, type DragEvent } from 'react';
 import type { QuizPack } from '../../../shared/types';
 import { Button } from '../components/Button';
 import { formatBalls, truncate } from '../../../shared/format';
 import { mediaUrl } from '../lib/media';
+
+const QUESTION_DRAG_TYPE = 'application/x-quizmaster-question';
+
+interface QuestionDragPayload {
+  questionId: string;
+  fromRoundIndex: number;
+}
+
+function hasQuestionDrag(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer.types).includes(QUESTION_DRAG_TYPE);
+}
+
+function readQuestionDrag(event: DragEvent): QuestionDragPayload | null {
+  try {
+    const raw = event.dataTransfer.getData(QUESTION_DRAG_TYPE);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as Partial<QuestionDragPayload>;
+    if (typeof data.questionId !== 'string' || typeof data.fromRoundIndex !== 'number') return null;
+    return { questionId: data.questionId, fromRoundIndex: data.fromRoundIndex };
+  } catch {
+    return null;
+  }
+}
 
 export interface RoundsPanelProps {
   pack: QuizPack;
@@ -10,6 +34,7 @@ export interface RoundsPanelProps {
   onAddRound: () => void;
   onMoveRound: (index: number, direction: -1 | 1) => void;
   onDeleteRound: (index: number) => void;
+  onMoveQuestionTo: (questionId: string, toRoundIndex: number, targetIndex: number) => void;
   onOpenSettings: () => void;
   onOpenDemos: () => void;
 }
@@ -21,10 +46,33 @@ export function RoundsPanel({
   onAddRound,
   onMoveRound,
   onDeleteRound,
+  onMoveQuestionTo,
   onOpenSettings,
   onOpenDemos
 }: RoundsPanelProps) {
   const totalQuestions = pack.rounds.reduce((sum, round) => sum + round.questions.length, 0);
+  const [dropRoundIndex, setDropRoundIndex] = useState<number | null>(null);
+
+  const handleRoundDragOver = (event: DragEvent, index: number): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropRoundIndex !== index) setDropRoundIndex(index);
+  };
+
+  const handleRoundDragLeave = (event: DragEvent, index: number): void => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDropRoundIndex((current) => (current === index ? null : current));
+  };
+
+  const handleRoundDrop = (event: DragEvent, index: number): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    const payload = readQuestionDrag(event);
+    setDropRoundIndex(null);
+    if (!payload || payload.fromRoundIndex === index) return;
+    onMoveQuestionTo(payload.questionId, index, pack.rounds[index].questions.length);
+  };
 
   return (
     <aside className="rails-panel rails-panel--rounds">
@@ -44,10 +92,13 @@ export function RoundsPanel({
         {pack.rounds.map((round, index) => (
           <div
             key={round.id}
-            className={`round-item${index === roundIndex ? ' is-active' : ''}`}
+            className={`round-item${index === roundIndex ? ' is-active' : ''}${dropRoundIndex === index ? ' is-question-drop-target' : ''}`}
             onClick={() => onSelectRound(index)}
             role="button"
             tabIndex={0}
+            onDragOver={(event) => handleRoundDragOver(event, index)}
+            onDragLeave={(event) => handleRoundDragLeave(event, index)}
+            onDrop={(event) => handleRoundDrop(event, index)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') onSelectRound(index);
             }}
@@ -55,7 +106,10 @@ export function RoundsPanel({
             <span className="round-item__number">{index + 1}</span>
             <div className="grow">
               <div className="round-item__title truncate">{round.title || `Раунд ${index + 1}`}</div>
-              <div className="small dim">{round.questions.length} вопросов</div>
+              <div className="small dim">
+                {round.questions.length} вопросов
+                {dropRoundIndex === index ? ' · отпустите, чтобы перенести' : ''}
+              </div>
             </div>
             <div className="round-item__actions">
               <button
@@ -118,7 +172,7 @@ export interface QuestionsPanelProps {
   onAddQuestion: () => void;
   onDuplicateQuestion: () => void;
   onDeleteQuestion: () => void;
-  onMoveQuestion: (direction: -1 | 1) => void;
+  onMoveQuestionTo: (questionId: string, toRoundIndex: number, targetIndex: number) => void;
   onCopyQuestion: () => void;
 }
 
@@ -133,12 +187,70 @@ export function QuestionsPanel({
   onAddQuestion,
   onDuplicateQuestion,
   onDeleteQuestion,
-  onMoveQuestion,
+  onMoveQuestionTo,
   onCopyQuestion
 }: QuestionsPanelProps) {
   const round = pack.rounds[roundIndex];
+  const [draggingQuestionId, setDraggingQuestionId] = useState<string | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   if (!round) return null;
   const hasQuestion = Boolean(round.questions[questionIndex]);
+
+  const clearDrag = (): void => {
+    setDraggingQuestionId(null);
+    setDropIndex(null);
+  };
+
+  const handleQuestionDragStart = (event: DragEvent, questionId: string): void => {
+    const payload: QuestionDragPayload = { questionId, fromRoundIndex: roundIndex };
+    event.dataTransfer.setData(QUESTION_DRAG_TYPE, JSON.stringify(payload));
+    event.dataTransfer.setData('text/plain', 'Вопрос QuizMaster');
+    event.dataTransfer.effectAllowed = 'move';
+    setDraggingQuestionId(questionId);
+    setDropIndex(null);
+  };
+
+  const handleQuestionDragOver = (event: DragEvent, index: number): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const target = event.clientY < rect.top + rect.height / 2 ? index : index + 1;
+    if (dropIndex !== target) setDropIndex(target);
+  };
+
+  const handleQuestionDrop = (event: DragEvent, index: number): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const payload = readQuestionDrag(event);
+    const rect = event.currentTarget.getBoundingClientRect();
+    const target = event.clientY < rect.top + rect.height / 2 ? index : index + 1;
+    clearDrag();
+    if (payload) onMoveQuestionTo(payload.questionId, roundIndex, target);
+  };
+
+  const handleListDragOver = (event: DragEvent): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropIndex !== round.questions.length) setDropIndex(round.questions.length);
+  };
+
+  const handleListDrop = (event: DragEvent): void => {
+    if (!hasQuestionDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const payload = readQuestionDrag(event);
+    clearDrag();
+    if (payload) onMoveQuestionTo(payload.questionId, roundIndex, round.questions.length);
+  };
+
+  const handleListDragLeave = (event: DragEvent): void => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDropIndex(null);
+  };
 
   return (
     <aside className="rails-panel rails-panel--questions">
@@ -188,7 +300,12 @@ export function QuestionsPanel({
         </div>
       </div>
 
-      <div className="rails-panel__list scroll">
+      <div
+        className="rails-panel__list scroll"
+        onDragOver={handleListDragOver}
+        onDrop={handleListDrop}
+        onDragLeave={handleListDragLeave}
+      >
         {round.questions.length === 0 ? (
           <div className="empty">
             <div className="empty__title">В раунде нет вопросов</div>
@@ -210,14 +327,23 @@ export function QuestionsPanel({
             return (
               <div
                 key={question.id}
-                className={`question-item${index === questionIndex ? ' is-active' : ''}${empty ? ' is-empty' : ''}`}
+                className={`question-item${index === questionIndex ? ' is-active' : ''}${empty ? ' is-empty' : ''}${draggingQuestionId === question.id ? ' is-dragging' : ''}${dropIndex === index ? ' is-drop-before' : ''}${dropIndex === index + 1 ? ' is-drop-after' : ''}`}
+                draggable
+                onDragStart={(event) => handleQuestionDragStart(event, question.id)}
+                onDragEnd={clearDrag}
+                onDragOver={(event) => handleQuestionDragOver(event, index)}
+                onDrop={(event) => handleQuestionDrop(event, index)}
                 onClick={() => onSelectQuestion(index)}
                 role="button"
                 tabIndex={0}
+                title="Перетащите, чтобы изменить порядок или перенести в другой раунд"
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') onSelectQuestion(index);
                 }}
               >
+                <span className="question-item__grip" aria-hidden="true">
+                  ⋮⋮
+                </span>
                 <span className="question-item__number">{index + 1}</span>
                 <div className="grow">
                   <div className="question-item__text">
@@ -233,31 +359,39 @@ export function QuestionsPanel({
             );
           })
         )}
+        {draggingQuestionId ? (
+          <div
+            className={`question-drop-end${dropIndex === round.questions.length ? ' is-over' : ''}`}
+            onDragOver={(event) => {
+              if (!hasQuestionDrag(event)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.dataTransfer.dropEffect = 'move';
+              setDropIndex(round.questions.length);
+            }}
+            onDrop={handleListDrop}
+          >
+            Отпустите здесь — вопрос в конец списка
+          </div>
+        ) : null}
       </div>
 
-      <div className="rails-panel__foot row gap-6">
-        <Button size="sm" variant="ghost" onClick={() => onMoveQuestion(-1)} disabled={!hasQuestion || questionIndex === 0} title="Выше">
-          ↑
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => onMoveQuestion(1)}
-          disabled={!hasQuestion || questionIndex >= round.questions.length - 1}
-          title="Ниже"
-        >
-          ↓
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onDuplicateQuestion} disabled={!hasQuestion} title="Дублировать вопрос">
-          ⧉
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCopyQuestion} disabled={!hasQuestion} title="Скопировать в другой раунд">
-          📋
-        </Button>
-        <div className="grow" />
-        <Button size="sm" variant="danger" onClick={onDeleteQuestion} disabled={!hasQuestion} title="Удалить вопрос">
-          ✕
-        </Button>
+      <div className="rails-panel__foot col gap-6">
+        <div className="small dim">
+          Перетаскивайте карточки вопросов: порядок и перенос в другой раунд.
+        </div>
+        <div className="row gap-6">
+          <Button size="sm" variant="ghost" onClick={onDuplicateQuestion} disabled={!hasQuestion} title="Дублировать вопрос">
+            ⧉
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onCopyQuestion} disabled={!hasQuestion} title="Скопировать в другой раунд">
+            📋
+          </Button>
+          <div className="grow" />
+          <Button size="sm" variant="danger" onClick={onDeleteQuestion} disabled={!hasQuestion} title="Удалить вопрос">
+            ✕
+          </Button>
+        </div>
       </div>
     </aside>
   );

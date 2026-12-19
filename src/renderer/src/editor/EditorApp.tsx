@@ -276,17 +276,55 @@ export function EditorApp() {
     });
   }
 
-  function moveQuestion(direction: -1 | 1): void {
-    if (!currentRound) return;
-    const target = questionIndex + direction;
-    if (target < 0 || target >= currentRound.questions.length) return;
+  function moveQuestionTo(questionId: string, toRoundIndex: number, targetIndex: number): void {
+    if (!pack) return;
+    const fromRoundIndex = pack.rounds.findIndex((round) =>
+      round.questions.some((question) => question.id === questionId)
+    );
+    if (fromRoundIndex < 0) return;
+    const targetRound = pack.rounds[toRoundIndex];
+    if (!targetRound) return;
+
+    // В раунде всегда должен оставаться хотя бы один вопрос: иначе игру
+    // нельзя будет продолжить после заставки раунда.
+    if (fromRoundIndex !== toRoundIndex && pack.rounds[fromRoundIndex].questions.length <= 1) {
+      toast.error('В раунде должен остаться хотя бы один вопрос. Сначала добавьте вопрос в этот раунд.');
+      return;
+    }
+
+    if (fromRoundIndex === toRoundIndex) {
+      const fromIndex = targetRound.questions.findIndex((question) => question.id === questionId);
+      if (fromIndex < 0) return;
+      // targetIndex — граница в исходном списке: после извлечения вопроса
+      // вставка ниже по списку сдвигается на один.
+      const insert = Math.max(
+        0,
+        Math.min(targetIndex > fromIndex ? targetIndex - 1 : targetIndex, targetRound.questions.length - 1)
+      );
+      if (insert === fromIndex) return;
+      mutatePack((draft) => {
+        const questions = draft.rounds[toRoundIndex]?.questions;
+        if (!questions) return;
+        const [moved] = questions.splice(fromIndex, 1);
+        questions.splice(insert, 0, moved);
+      });
+      setQuestionIndex(insert);
+      return;
+    }
+
+    const insert = Math.max(0, Math.min(targetIndex, targetRound.questions.length));
     mutatePack((draft) => {
-      const questions = draft.rounds[roundIndex]?.questions;
-      if (!questions) return;
-      const [moved] = questions.splice(questionIndex, 1);
-      questions.splice(target, 0, moved);
+      const source = draft.rounds[fromRoundIndex];
+      const target = draft.rounds[toRoundIndex];
+      if (!source || !target) return;
+      const index = source.questions.findIndex((question) => question.id === questionId);
+      if (index < 0) return;
+      const [moved] = source.questions.splice(index, 1);
+      target.questions.splice(insert, 0, moved);
     });
-    setQuestionIndex(target);
+    setRoundIndex(toRoundIndex);
+    setQuestionIndex(insert);
+    toast.success(`Вопрос перенесён в раунд «${targetRound.title.trim() || `Раунд ${toRoundIndex + 1}`}»`);
   }
 
   function openCopyModal(): void {
@@ -529,6 +567,7 @@ export function EditorApp() {
             onAddRound={addRound}
             onMoveRound={moveRound}
             onDeleteRound={askDeleteRound}
+            onMoveQuestionTo={moveQuestionTo}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenDemos={() => setDemosOpen(true)}
           />
@@ -548,7 +587,7 @@ export function EditorApp() {
             onAddQuestion={addQuestion}
             onDuplicateQuestion={duplicateQuestion}
             onDeleteQuestion={askDeleteQuestion}
-            onMoveQuestion={moveQuestion}
+            onMoveQuestionTo={moveQuestionTo}
             onCopyQuestion={openCopyModal}
           />
         </div>
@@ -562,7 +601,6 @@ export function EditorApp() {
             onUpdate={(mutator) => mutateQuestion(mutator)}
             onDuplicate={duplicateQuestion}
             onDelete={askDeleteQuestion}
-            onMove={moveQuestion}
             onCopy={openCopyModal}
           />
         </main>

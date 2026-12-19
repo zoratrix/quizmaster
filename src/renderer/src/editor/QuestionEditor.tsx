@@ -13,7 +13,6 @@ export interface QuestionEditorProps {
   onUpdate: (mutator: (question: Question) => void) => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onMove: (direction: -1 | 1) => void;
   onCopy: () => void;
 }
 
@@ -25,7 +24,6 @@ export function QuestionEditor({
   onUpdate,
   onDuplicate,
   onDelete,
-  onMove,
   onCopy
 }: QuestionEditorProps) {
   const textRef = useRef<HTMLTextAreaElement | null>(null);
@@ -69,18 +67,6 @@ export function QuestionEditor({
           <h2 className="question-editor__title">{round.title}</h2>
         </div>
         <div className="row gap-6">
-          <Button size="sm" variant="ghost" onClick={() => onMove(-1)} disabled={questionIndex === 0} title="Выше">
-            ↑
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onMove(1)}
-            disabled={questionIndex >= round.questions.length - 1}
-            title="Ниже"
-          >
-            ↓
-          </Button>
           <Button size="sm" onClick={onDuplicate} title="Создать копию вопроса">
             Дублировать
           </Button>

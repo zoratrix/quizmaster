@@ -113,7 +113,7 @@ lobby → round-intro → question → round-review → round-handin → round-a
 |---|---|---|
 | `lobby` | ввод участников, выбор режима | `game:start` → `round-intro` |
 | `round-intro` | заставка раунда, `questionIndex = -1` | `next` → `question`; `endRound` → `round-summary` |
-| `question` | вопрос и таймер | `next`/`skip` → следующий вопрос или `round-review`; `prev` → предыдущий вопрос (с первого — `round-intro`) |
+| `question` | вопрос и таймер | `next`/`skip` → следующий вопрос или `round-review`; по окончании таймера — автоматический `next`; `prev` → предыдущий вопрос (с первого — `round-intro`) |
 | `round-review` | повторный показ вопросов раунда по 15 секунд | `next` → следующий вопрос обзора или `round-handin`; `prev` → предыдущий вопрос; `endRound` → `round-summary` |
 | `round-handin` | 40 секунд на сдачу бланков | `next` → `round-answers`; `prev` → `round-review`; `endRound` → `round-summary` |
 | `round-answers` | показ ответов по одному, таймер `settings.answerRevealSec` | `next` → следующий ответ (последний — `round-summary`); `prev` → предыдущий ответ; автопереход по таймеру; `endRound` → `round-summary` |
@@ -300,7 +300,7 @@ media/<assetId>.<ext>
 |---|---|---|
 | сборка main/preload | `scripts/build-app.mjs` (esbuild) | `dist/main/index.js`, `dist/preload/index.js` |
 | сборка рендерера | `scripts/build-app.mjs` (Vite, `vite.config.ts`) | `dist/renderer/**` |
-| упаковка установщика | `electron-builder --win nsis` (`electron-builder.yml`) | `release\QuizMaster-1.3.2-Setup.exe` |
+| упаковка установщика | `electron-builder --win nsis` (`electron-builder.yml`) | `release\QuizMaster-1.3.3-Setup.exe` |
 
 `electron-builder.yml`:
 

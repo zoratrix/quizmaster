@@ -485,6 +485,12 @@ export class GameController extends EventEmitter {
 
   private advancePhaseAfterTimer(state: GameState): boolean {
     if (state.paused) return false;
+    // Время вопроса вышло — автоматически открываем следующий вопрос
+    // (а после последнего — повторный просмотр перед сдачей бланков).
+    if (state.phase === 'question') {
+      this.next();
+      return true;
+    }
     if (state.phase === 'round-review') {
       this.advanceReview();
       return true;
@@ -562,7 +568,8 @@ export class GameController extends EventEmitter {
       state.timer.remainingMs = 0;
       this.stopTicker();
       this.emit('tick', this.tickPayload(true));
-      // Повторный просмотр и сдача бланков переключаются сами, вопросы — ждут ведущего
+      // По окончании таймера вопросы, повторный просмотр, сдача бланков и ответы
+      // переключаются сами; ведущий по-прежнему может нажать «Дальше» раньше.
       if (this.advancePhaseAfterTimer(state)) return;
       this.emitState();
       return;
